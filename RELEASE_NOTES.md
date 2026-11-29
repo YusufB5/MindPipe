@@ -1,5 +1,5 @@
-- New: draw on pictures. Click a picture to open it, then "Draw on it" to use the pen, highlighter and eraser on it. Saving (button or Ctrl+S) bakes the drawing into the picture. The first original is kept, so "Restore the original" can always take you back.
-- PDF toolbar can be dragged, docked to any edge or left floating as a compact panel; its position is remembered.
-- New colour menu with presets and a custom colour, plus four quick colours per tool. Thickness buttons have their own row.
-- "+ PDF" now also offers "Blank page": an empty A4 page to write on. A blank page you close without drawing on is removed.
-- Works better in small windows: the toolbar wraps, and the project name hides when there is no room for it.
+- New: project search. A search box next to "PROJECTS" filters the sidebar as you type (Esc clears it).
+- Rename a project: double-click its name or use the pencil icon. Its AI access settings follow the new name.
+- The sidebar can be widened by dragging its right edge (double-click resets it); the width is remembered.
+- Projects are now listed newest first instead of alphabetically.
+- The default "inbox" project can now be deleted, and it no longer comes back by itself. Quick capture falls back to your newest project when its last project is gone.
