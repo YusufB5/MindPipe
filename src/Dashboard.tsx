@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   createProject,
+  renameProject,
   deleteProject,
   deleteEntry,
   listEntries,
@@ -167,6 +168,47 @@ export default function Dashboard() {
   const [active, setActive] = useState<string>("inbox");
   const [entries, setEntries] = useState<EntryMeta[]>([]);
   const [newProjectName, setNewProjectName] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [renamingProject, setRenamingProject] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  async function commitRenameProject() {
+    const oldName = renamingProject;
+    const newName = renameValue.trim();
+    setRenamingProject(null);
+    if (!oldName || !newName || newName === oldName) return;
+    try {
+      await renameProject(oldName, newName);
+      if (active === oldName) setActive(newName);
+      await refreshProjects();
+    } catch (err) {
+      alert(`${t("renameProject")}: ${errorText(err)}`);
+    }
+  }
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem("mindpipe_sidebar_width"));
+    return saved >= 180 && saved <= 600 ? saved : 230;
+  });
+
+  function startSidebarResize(e: React.MouseEvent) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    let latest = startW;
+    const onMove = (ev: MouseEvent) => {
+      latest = Math.min(600, Math.max(180, startW + ev.clientX - startX));
+      setSidebarWidth(latest);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.cursor = "";
+      localStorage.setItem("mindpipe_sidebar_width", String(latest));
+    };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
   const [loading, setLoading] = useState(true);
 
   // Version (file mtime) of the note currently being edited, for external-change detection
@@ -1278,17 +1320,12 @@ export default function Dashboard() {
 
   async function handleDeleteProject(projectName: string, e?: React.MouseEvent) {
     if (e) e.stopPropagation();
-    if (projectName === "inbox") {
-      alert("inbox projesi silinemez.");
-      return;
-    }
     const confirmed = window.confirm(t("deleteProjectConfirm")(projectName));
     if (!confirmed) return;
 
     try {
       await deleteProject(projectName);
       await refreshProjects();
-      setActive("inbox");
     } catch (err) {
       alert(`Proje silinemedi: ${errorText(err)}`);
     }
@@ -1605,9 +1642,18 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard">
-      <aside className="dashboard__sidebar">
+      <aside className="dashboard__sidebar" style={{ width: sidebarWidth }}>
+        <div className="dashboard__sidebar-resizer" onMouseDown={startSidebarResize} onDoubleClick={() => { setSidebarWidth(230); localStorage.setItem("mindpipe_sidebar_width", "230"); }} />
         <div className="dashboard__sidebar-header">
           <span className="dashboard__sidebar-title">{t("projects")}</span>
+          <input
+            type="text"
+            className="dashboard__project-search"
+            placeholder={t("searchProjects")}
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") setProjectFilter(""); }}
+          />
           <button
             type="button"
             className="dashboard__settings-trigger-btn"
@@ -1621,7 +1667,10 @@ export default function Dashboard() {
           </button>
         </div>
         <div className="dashboard__projects-list">
-          {projects.map((p) => {
+          {projects.length > 0 && !projects.some((p) => p.toLowerCase().includes(projectFilter.trim().toLowerCase())) && (
+            <div className="dashboard__project-empty">{t("noProjectMatch")}</div>
+          )}
+          {projects.filter((p) => p.toLowerCase().includes(projectFilter.trim().toLowerCase())).map((p) => {
             const isAllowed = isProjectMcpAllowed(p);
             return (
               <div
@@ -1656,7 +1705,22 @@ export default function Dashboard() {
                       <span className="dashboard__project-mcp-dot" />
                     </button>
                   )}
+                  {renamingProject === p ? (
+                    <input
+                      autoFocus
+                      className="dashboard__project-rename"
+                      value={renameValue}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onBlur={commitRenameProject}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitRenameProject();
+                        if (e.key === "Escape") setRenamingProject(null);
+                      }}
+                    />
+                  ) : (
                   <span
+                    onDoubleClick={(e) => { e.stopPropagation(); setRenamingProject(p); setRenameValue(p); }}
                     className={`dashboard__project-name ${
                       mcpStatus?.aiProjects?.includes(p) ? "dashboard__project-name--ai" : ""
                     }`}
@@ -1664,8 +1728,21 @@ export default function Dashboard() {
                   >
                     {p}
                   </span>
+                  )}
                 </div>
                 <div className="dashboard__project-actions">
+                  <button
+                    type="button"
+                    className="dashboard__project-btn"
+                    title={t("renameProject")}
+                    aria-label={t("renameProject")}
+                    onClick={(e) => { e.stopPropagation(); setRenamingProject(p); setRenameValue(p); }}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
                   <button
                     type="button"
                     className="dashboard__project-btn"
@@ -1677,7 +1754,7 @@ export default function Dashboard() {
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                   </button>
-                  {p !== "inbox" && (
+                  {(
                     <button
                       type="button"
                       className="dashboard__project-btn dashboard__project-btn--delete"

@@ -47,6 +47,10 @@ export function createProject(name: string): Promise<void> {
   return invoke("create_project", { name });
 }
 
+export function renameProject(oldName: string, newName: string): Promise<void> {
+  return invoke("rename_project", { oldName, newName });
+}
+
 export function deleteProject(name: string): Promise<void> {
   return invoke("delete_project", { name });
 }

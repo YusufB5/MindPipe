@@ -179,18 +179,17 @@ struct McpStatus {
 }
 
 /// Root folder for all projects, e.g. `%APPDATA%/com.mindpipe.app/projects`.
-/// Creates itself (and an "inbox" project) on first use.
+/// Creates itself (and an "inbox" project) on first use only -- afterwards "inbox" is an
+/// ordinary project the user may delete, so it must not be recreated here.
 fn projects_root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("projects");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-
-    let inbox = dir.join("inbox");
-    if !inbox.exists() {
-        fs::create_dir_all(&inbox).map_err(|e| e.to_string())?;
+    if !dir.exists() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        fs::create_dir_all(dir.join("inbox")).map_err(|e| e.to_string())?;
     }
     Ok(dir)
 }
@@ -1013,18 +1012,27 @@ fn delete_todo(app: AppHandle, project: String, id: String) -> Result<(), String
 #[tauri::command]
 fn list_projects(app: AppHandle) -> Result<Vec<String>, String> {
     let root = projects_root(&app)?;
-    let mut names: Vec<String> = fs::read_dir(&root)
+    let mut items: Vec<(String, std::time::SystemTime)> = fs::read_dir(&root)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let meta = entry.metadata().ok()?;
+            let when = meta
+                .created()
+                .or_else(|_| meta.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            Some((name, when))
+        })
         .collect();
-    names.sort();
-    if let Some(pos) = names.iter().position(|n| n == "inbox") {
-        let inbox = names.remove(pos);
-        names.insert(0, inbox);
-    }
-    Ok(names)
+    // Newest project first; ties fall back to a case-insensitive name order.
+    items.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    Ok(items.into_iter().map(|(n, _)| n).collect())
 }
 
 #[tauri::command]
@@ -1037,11 +1045,55 @@ fn create_project(app: AppHandle, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn rename_project(app: AppHandle, old_name: String, new_name: String) -> Result<(), String> {
+    let old_clean = sanitize_name(&old_name)?;
+    let new_clean = sanitize_name(&new_name)?;
+    if old_clean == new_clean {
+        return Ok(());
+    }
+    let root = projects_root(&app)?;
+    let from = root.join(&old_clean);
+    let to = root.join(&new_clean);
+    if !from.is_dir() {
+        return Err("Proje bulunamadÄ±".into());
+    }
+    // Only a pure case change ("abc" -> "ABC") may target a name that "already exists" (Windows/macOS
+    // file systems are case-insensitive); any other collision would merge into another project.
+    if to.exists() && old_clean.to_lowercase() != new_clean.to_lowercase() {
+        return Err("Bu isimde bir proje zaten var".into());
+    }
+    fs::rename(&from, &to).map_err(|e| e.to_string())?;
+
+    // Per-project AI permissions are keyed by lowercase project name; carry them over.
+    let app_dir = root.parent().unwrap_or(&root);
+    let perm_path = app_dir.join("mcp-permissions.json");
+    if perm_path.exists() {
+        let old_key = old_clean.to_lowercase();
+        let new_key = new_clean.to_lowercase();
+        let mut perms = load_permissions(&perm_path);
+        let mut changed = false;
+        for p in perms.blocked_projects.iter_mut() {
+            if p.to_lowercase() == old_key {
+                *p = new_key.clone();
+                changed = true;
+            }
+        }
+        if let Some(ov) = perms.project_overrides.remove(&old_key) {
+            perms.project_overrides.insert(new_key, ov);
+            changed = true;
+        }
+        if changed {
+            let json = serde_json::to_string_pretty(&perms).map_err(|e| e.to_string())?;
+            atomic_write(&perm_path, json.as_bytes())?;
+        }
+    }
+    let _ = app.emit("notes-updated", ());
+    Ok(())
+}
+
+#[tauri::command]
 fn delete_project(app: AppHandle, name: String) -> Result<(), String> {
     let clean = sanitize_name(&name)?;
-    if clean == "inbox" {
-        return Err("inbox projesi silinemez".into());
-    }
     let root = projects_root(&app)?;
     let dir = root.join(clean);
     if dir.exists() {
@@ -2232,6 +2284,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_projects,
             create_project,
+            rename_project,
             delete_project,
             open_project_folder,
             list_entries,

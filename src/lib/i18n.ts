@@ -6,6 +6,9 @@ export const translations = {
     // Sidebar
     projects: "PROJELER",
     newProjectBtn: "+ yeni proje ekle",
+    searchProjects: "Proje ara...",
+    renameProject: "Yeniden adlandÄ±r",
+    noProjectMatch: "Eşleşen proje yok",
     newProjectPlaceholder: "Proje adı...",
     create: "Oluştur",
     cancel: "İptal",
@@ -332,6 +335,9 @@ export const translations = {
     // Sidebar
     projects: "PROJECTS",
     newProjectBtn: "+ add new project",
+    searchProjects: "Search projects...",
+    renameProject: "Rename",
+    noProjectMatch: "No matching project",
     newProjectPlaceholder: "Project name...",
     create: "Create",
     cancel: "Cancel",

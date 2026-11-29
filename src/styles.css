@@ -485,6 +485,62 @@ button {
   transform: rotate(45deg);
 }
 
+.dashboard__sidebar {
+  position: relative;
+}
+
+.dashboard__sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 20;
+}
+
+.dashboard__sidebar-resizer:hover {
+  background: var(--spine-dim);
+  opacity: 0.5;
+}
+
+.dashboard__project-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-family: var(--mono);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.dashboard__project-search:focus {
+  border-color: var(--spine-dim);
+}
+
+.dashboard__project-rename {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--spine-dim);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 2px 6px;
+  font-size: 13px;
+  outline: none;
+}
+
+.dashboard__project-empty {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .dashboard__projects-list {
   flex: 1;
   overflow-y: auto;
